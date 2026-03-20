@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Elite Discord v39 | Profiles & Storage</title>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-auth.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-storage.js"></script>
+    <style>
+        :root { 
+            --bg-main: #313338; --bg-side: #2b2d31; --bg-serv: #1e1f22;
+            --accent: #5865f2; --green: #23a559; --red: #f23f42;
+        }
+        body { margin: 0; font-family: 'gg sans', sans-serif; background: var(--bg-serv); color: #fff; overflow: hidden; }
+        .hidden { display: none !important; }
+
+        /* AUTH SCREEN */
+        #auth-screen { position: fixed; inset: 0; background: var(--bg-serv); z-index: 10000; display: flex; align-items: center; justify-content: center; }
+        .auth-box { background: var(--bg-main); padding: 32px; border-radius: 8px; width: 400px; text-align: center; }
+        .google-btn { background: #fff; color: #000; border: none; padding: 12px; border-radius: 4px; font-weight: bold; cursor: pointer; width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; }
+
+        /* MODAL SETTINGS */
+        #settings-modal { position: fixed; inset: 0; background: var(--bg-main); z-index: 5000; padding: 60px; display: flex; flex-direction: column; align-items: center; }
+        .profile-edit { width: 100%; max-width: 600px; }
+        .input-group { margin-bottom: 20px; }
+        .input-group label { display: block; margin-bottom: 8px; color: #b5bac1; font-size: 12px; font-weight: bold; text-transform: uppercase; }
+        .input-group input { width: 100%; background: #1e1f22; border: none; padding: 10px; border-radius: 4px; color: #fff; }
+        
+        /* AVATAR UPLOAD */
+        .avatar-upload { position: relative; width: 100px; height: 100px; margin: 0 auto 30px; }
+        .avatar-circle { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; background: var(--accent); }
+        .upload-overlay { position: absolute; inset: 0; background: rgba(0,0,0,0.5); border-radius: 50%; display: flex; align-items: center; justify-content: center; opacity: 0; cursor: pointer; transition: 0.2s; }
+        .upload-overlay:hover { opacity: 1; }
+
+        /* MAIN UI */
+        .layout { display: flex; height: 100vh; }
+        .sidebar { width: 240px; background: var(--bg-side); display: flex; flex-direction: column; }
+        .u-panel { background: #232428; padding: 8px 12px; display: flex; align-items: center; gap: 8px; position: absolute; bottom: 0; width: 216px; }
+        .p-avatar { width: 32px; height: 32px; border-radius: 50%; background: var(--accent); object-fit: cover; }
+        
+        .search-bar { padding: 12px; background: var(--bg-side); border-bottom: 1px solid rgba(0,0,0,0.2); }
+        .search-bar input { width: 100%; background: #1e1f22; border: none; padding: 6px; border-radius: 4px; color: #fff; }
+    </style>
+</head>
+<body>
+
+<div id="auth-screen">
+    <div class="auth-box">
+        <h2 style="margin-bottom: 24px;">Elite Discord</h2>
+        <button class="google-btn" onclick="signInWithGoogle()">
+            <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/action/google.svg" width="20">
+            Войти через Google
+        </button>
+    </div>
+</div>
+
+<div id="settings-modal" class="hidden">
+    <div class="profile-edit">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 40px;">
+            <h2>Настройки профиля</h2>
+            <button onclick="toggleSettings()" style="background:none; border:1px solid #fff; color:#fff; border-radius:50%; width:30px; height:30px; cursor:pointer;">✕</button>
+        </div>
+
+        <div class="avatar-upload" onclick="document.getElementById('avatar-input').click()">
+            <img id="edit-avatar-preview" class="avatar-circle" src="">
+            <div class="upload-overlay">ИЗМЕНИТЬ</div>
+            <input type="file" id="avatar-input" class="hidden" accept="image/*" onchange="previewAvatar(this)">
+        </div>
+
+        <div class="input-group">
+            <label>Отображаемое имя (Никнейм)</label>
+            <input type="text" id="edit-nickname" placeholder="Мистер Адикалон">
+        </div>
+        <div class="input-group">
+            <label>Юзернейм (@username)</label>
+            <input type="text" id="edit-username" placeholder="@adik">
+        </div>
+        
+        <button onclick="saveProfile()" style="background:var(--accent); color:#fff; border:none; padding:12px 24px; border-radius:4px; font-weight:bold; cursor:pointer; width:100%;">Сохранить изменения</button>
+    </div>
+</div>
+
+<div class="layout">
+    <div class="sidebar">
+        <div class="search-bar">
+            <input type="text" placeholder="Поиск по @юзернейму" onkeypress="if(event.key=='Enter')searchUser(this.value)">
+        </div>
+        <div style="flex:1; padding:10px;" id="friend-list">
+            </div>
+        <div class="u-panel">
+            <img id="my-avatar" class="p-avatar" src="">
+            <div style="flex:1; overflow:hidden;">
+                <div id="my-nick" style="font-size:13px; font-weight:bold; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Загрузка...</div>
+                <div id="my-tag" style="font-size:11px; color:#b5bac1;">@tag</div>
+            </div>
+            <div onclick="toggleSettings()" style="cursor:pointer; font-size:18px;">⚙️</div>
+        </div>
+    </div>
+    
+    <div style="flex:1; background:var(--bg-main); display:flex; align-items:center; justify-content:center;">
+        <div style="text-align:center; opacity:0.3;">
+            <img src="https://abs.twimg.com/emoji/v2/72x72/1f44b.png" width="48"><br>
+            Выберите чат или воспользуйтесь поиском
+        </div>
+    </div>
+</div>
+
+<script>
+    // Инициализация Firebase
+    const config = {
+        apiKey: "AIzaSyB9-yK7p9tPq3XR3WryNU7XzgH5tEAHq8A",
+        authDomain: "terdelenki.firebaseapp.com",
+        databaseURL: "https://terdelenki-default-rtdb.firebaseio.com",
+        projectId: "terdelenki",
+        storageBucket: "terdelenki.appspot.com"
+    };
+    firebase.initializeApp(config);
+    
+    const auth = firebase.auth();
+    const db = firebase.database();
+    const storage = firebase.storage();
+
+    let currentUser = null;
+
+    // ВХОД
+    async function signInWithGoogle() {
+        const provider = new firebase.auth.GoogleAuthProvider();
+        try {
+            const result = await auth.signInWithPopup(provider);
+            checkUser(result.user);
+        } catch (e) { alert("Ошибка входа: " + e.message); }
+    }
+
+    // Проверка наличия данных профиля
+    async function checkUser(user) {
+        const snap = await db.ref('users/' + user.uid).once('value');
+        currentUser = user;
+        if (!snap.exists()) {
+            // Новый пользователь
+            const defaultData = {
+                nickname: user.displayName || "Новый пользователь",
+                username: "@user" + user.uid.slice(0, 5),
+                avatar: user.photoURL || ""
+            };
+            await db.ref('users/' + user.uid).set(defaultData);
+            await db.ref('usernames/' + defaultData.username).set(user.uid);
+        }
+        document.getElementById('auth-screen').classList.add('hidden');
+        loadMyProfile();
+    }
+
+    // Загрузка данных в интерфейс
+    function loadMyProfile() {
+        db.ref('users/' + currentUser.uid).on('value', snap => {
+            const data = snap.val();
+            document.getElementById('my-nick').innerText = data.nickname;
+            document.getElementById('my-tag').innerText = data.username;
+            document.getElementById('my-avatar').src = data.avatar || 'https://www.gravatar.com/avatar?d=mp';
+            // В настройки
+            document.getElementById('edit-nickname').value = data.nickname;
+            document.getElementById('edit-username').value = data.username;
+            document.getElementById('edit-avatar-preview').src = data.avatar || 'https://www.gravatar.com/avatar?d=mp';
+        });
+    }
+
+    function toggleSettings() {
+        document.getElementById('settings-modal').classList.toggle('hidden');
+    }
+
+    // Предпросмотр аватарки
+    function previewAvatar(input) {
+        if (input.files && input.files[0]) {
+            const reader = new FileReader();
+            reader.onload = e => document.getElementById('edit-avatar-preview').src = e.target.result;
+            reader.readAsDataURL(input.files[0]);
+        }
+    }
+
+    // СОХРАНЕНИЕ ПРОФИЛЯ
+    async function saveProfile() {
+        const nick = document.getElementById('edit-nickname').value.trim();
+        const tag = document.getElementById('edit-username').value.trim();
+        const file = document.getElementById('avatar-input').files[0];
+        
+        if(!tag.startsWith('@')) return alert("Юзернейм должен начинаться с @");
+
+        let avatarUrl = document.getElementById('edit-avatar-preview').src;
+
+        // Если выбран новый файл - загружаем в Storage
+        if(file) {
+            const ref = storage.ref('avatars/' + currentUser.uid);
+            await ref.put(file);
+            avatarUrl = await ref.getDownloadURL();
+        }
+
+        // Обновляем данные
+        await db.ref('users/' + currentUser.uid).update({
+            nickname: nick,
+            username: tag,
+            avatar: avatarUrl
+        });
+        
+        await db.ref('usernames/' + tag).set(currentUser.uid);
+        alert("Профиль обновлен!");
+        toggleSettings();
+    }
+
+    // ПОИСК
+    async function searchUser(tag) {
+        if(!tag.startsWith('@')) return alert("Начни поиск с @");
+        const snap = await db.ref('usernames/' + tag).once('value');
+        if(snap.exists()) {
+            const userId = snap.val();
+            const uData = (await db.ref('users/' + userId).once('value')).val();
+            alert(`Найден: ${uData.nickname}\nID: ${userId}`);
+            // Тут можно добавить логику "Добавить в друзья"
+        } else {
+            alert("Пользователь не найден");
+        }
+    }
+
+    // Автоматический вход при обновлении
+    auth.onAuthStateChanged(user => { if(user) checkUser(user); });
+</script>
+</body>
+</html>
